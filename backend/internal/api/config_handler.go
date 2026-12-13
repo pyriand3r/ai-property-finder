@@ -3,14 +3,16 @@ package api
 import (
 	"net/http"
 	"propertyfinder/internal/config"
+	"propertyfinder/internal/domain"
 	"propertyfinder/internal/llm"
+	"strings"
 )
 
 // configResponse is the GET/PATCH /api/config body. APIKey is deliberately
 // not echoed back — api_key_configured reports whether one is set without
 // ever exposing the value over HTTP. providers is the backend-owned list of
-// selectable providers and their model suggestions; the Settings UI renders
-// its pickers from it.
+// selectable providers; the Settings UI renders its picker from it. Models
+// come live from POST /api/config/models (docs/adr/0031).
 type configResponse struct {
 	LLM       llmConfigResponse  `json:"llm"`
 	Providers []llm.ProviderInfo `json:"providers"`
@@ -31,6 +33,59 @@ type llmConfigResponse struct {
 // ConfigHandler serves and edits the live Tier-2 LLM configuration.
 type ConfigHandler struct {
 	runtime *llm.Runtime
+	models  *llm.ModelLister
+}
+
+// modelsResponse is the body of /api/config/models. A failure is not an HTTP
+// error: models is empty, error holds a German reason, and the model field
+// stays free text.
+type modelsResponse struct {
+	Models []llm.ModelInfo `json:"models"`
+	Error  *string         `json:"error"`
+}
+
+// listModels fetches the live model list. GET uses the stored key and Base
+// URL of the provider. POST takes provider, api_key, base_url from the body
+// for this one request (a not yet saved form value); the key is never
+// stored, logged or returned. Stored credentials are only used for the
+// stored provider, so they cannot be sent to a different provider's URL.
+func (handler *ConfigHandler) listModels(writer http.ResponseWriter, request *http.Request) {
+	var body struct {
+		Provider string  `json:"provider"`
+		APIKey   *string `json:"api_key"`
+		BaseURL  *string `json:"base_url"`
+	}
+	if request.Method == http.MethodPost {
+		if !decodeJSON(writer, request, &body) {
+			return
+		}
+	} else {
+		body.Provider = request.URL.Query().Get("provider")
+	}
+	if _, ok := llm.FindProvider(body.Provider); !ok {
+		writeError(writer, &domain.ValidationError{Field: "provider", Message: "Unbekannter Provider"})
+		return
+	}
+	stored := handler.runtime.Config()
+	modelRequest := llm.ModelRequest{Provider: body.Provider}
+	if strings.EqualFold(strings.TrimSpace(stored.Provider), strings.TrimSpace(body.Provider)) {
+		modelRequest.APIKey, modelRequest.BaseURL = stored.APIKey, stored.BaseURL
+	}
+	if body.APIKey != nil && strings.TrimSpace(*body.APIKey) != "" {
+		modelRequest.APIKey = *body.APIKey
+	}
+	if body.BaseURL != nil && strings.TrimSpace(*body.BaseURL) != "" {
+		modelRequest.BaseURL = *body.BaseURL
+	}
+	response := modelsResponse{Models: []llm.ModelInfo{}}
+	models, err := handler.models.List(request.Context(), modelRequest)
+	if err != nil {
+		message := err.Error()
+		response.Error = &message
+	} else {
+		response.Models = models
+	}
+	writeJSON(writer, http.StatusOK, response)
 }
 
 func (handler *ConfigHandler) get(writer http.ResponseWriter, _ *http.Request) {

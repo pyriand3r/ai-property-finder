@@ -100,8 +100,8 @@ an immutable `Snapshot` (config + `ai.Provider` + `agent.Provider`) behind an `a
 rebuilds and swaps it with no restart. `Runtime` is itself the `ai.Provider` handed to the evaluation/
 ranking/rejection services. `AgentService.runTurn` takes **one** snapshot per turn — never read provider
 and budget separately. The API key is write-only: no GET/PATCH response and no log line may contain it
-(`config.LLM.String()` redacts it; keep it that way). The provider list and model suggestions come from
-`llm.Providers()` — add a new provider there plus a branch in `llm.buildSnapshot`. Direct SQL edits of
+(`config.LLM.String()` redacts it; keep it that way). The provider list comes from
+`llm.Providers()` — add a new provider there plus a branch in `llm.buildSnapshot` and in `ModelLister.List`. The model list is live (ADR 0031): `GET`/`POST /api/config/models` (`llm.ModelLister`); a POSTed key is used for one request only, never stored or logged. Direct SQL edits of
 `app_config` are not seen by the running process.
 
 **Natural-hazard ratings are static data** (ADR 0025): per region (Portugal: municipality, key `PT-<DICO>`) and
@@ -150,6 +150,7 @@ fails `hazard.Parse` stops the boot. Spec: `docs/spec/01_mvp/01-13-hazard-rating
 - **0027**: Hazard sources are a declarative per-country catalogue (`bundled`/`candidate`); Agent and MCP only *suggest* sources (`suggest_hazard_source`, table `hazard_source_suggestion`), the user approves before ingestion; ingestion stays a release step (extends 0025)
 - **0028**: `search_portal` Tool; a portal search is a `task` row (`portal.search`) with a resumable payload, continued after a restart; narrows 0008 for this task type only
 - **0029**: Saved searches run on an every-N-hours schedule (one scheduler goroutine, SQL claim); new links go to the Agent as a `[Geplante Suche]` chat message, limited per run; builds on 0028
+- **0031**: The Settings model field gets a live model list from the provider (`/api/config/models`); no static lists; errors are a message, the field stays free text; extends 0022
 - **0030**: LM Studio and OpenCode share one OpenAI-compatible `agent.Provider` (`internal/agent/provider/openai`, plain HTTP + SSE, no SDK, no PDF/image input); Base URL required, API key optional; extends 0006/0007
 
 0013/0014/0016/0017 together are the practical operating envelope for anyone touching `internal/agent/loop.go`.

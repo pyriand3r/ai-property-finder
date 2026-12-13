@@ -36,9 +36,10 @@ API key or roundtrip budget meant editing the DB by hand. Both providers (`ai.Pr
 - The API key is write-only. `GET`/`PATCH` return only `api_key_configured`. An update without `api_key`
   keeps the stored key. An empty `api_key` is rejected. `config.LLM` redacts the key in `String()` and
   `GoString()`.
-- `GET /api/config` also returns `providers`: the backend-owned list of implemented providers with model
-  suggestions (`llm.Providers()`). The Settings UI (`/settings`) renders its pickers from it. Models are
-  suggestions only: any non-empty model ID is accepted.
+- `GET /api/config` also returns `providers`: the backend-owned list of implemented providers
+  (`llm.Providers()`). The Settings UI (`/settings`) renders its provider picker from it. Any non-empty
+  model ID is accepted. The model list is live, not part of this response: see
+  [[0031-live-model-list]].
 - The merge base for a PATCH is reloaded from the DB, not from memory. The DB stays authoritative.
   `SeedFromEnv` is unchanged (first boot only).
 
