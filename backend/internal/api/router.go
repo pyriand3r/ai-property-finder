@@ -76,7 +76,7 @@ func NewServer(pool *pgxpool.Pool, llmRuntime *llm.Runtime, dataDir, appPassword
 	agentService := service.NewAgentService(pool, llmRuntime, broker, dataDir, evaluationService)
 	savedSearchService := service.NewSavedSearchService(pool, service.NewPortalSearchService(pool, fetch.NewClient()), agentService)
 	return &Server{
-		config:      &ConfigHandler{runtime: llmRuntime},
+		config:      &ConfigHandler{runtime: llmRuntime, models: llm.NewModelLister()},
 		profile:     &ProfileHandler{service: profileService},
 		context:     &ContextHandler{service: contextService},
 		criterion:   &CriterionHandler{service: criterionService},
@@ -145,6 +145,8 @@ func (server *Server) Router() http.Handler {
 
 	timed.Get("/api/config", server.config.get)
 	timed.Patch("/api/config", server.config.patch)
+	timed.Get("/api/config/models", server.config.listModels)
+	timed.Post("/api/config/models", server.config.listModels)
 	timed.Post("/api/upload/pdf", server.upload.PDF)
 	timed.Post("/api/upload/image", server.upload.Image)
 	timed.Get("/api/geocode", server.geocode.Get)

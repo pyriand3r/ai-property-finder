@@ -12,11 +12,10 @@ export interface LlmConfig {
   api_key_configured: boolean;
 }
 
-/** Mirrors backend/internal/llm.ProviderInfo. `models` are suggestions, not an allow-list. */
+/** Mirrors backend/internal/llm.ProviderInfo. Models come live from POST /api/config/models. */
 export interface ProviderInfo {
   id: string;
   label: string;
-  models: string[];
   requires_base_url: boolean;
   /** Typical endpoint, shown as placeholder only — never applied automatically. */
   default_base_url: string;
@@ -42,4 +41,24 @@ export interface LlmConfigUpdate {
   max_tool_calls_per_turn?: number;
   max_llm_roundtrips?: number;
   reasoning_language?: string;
+}
+
+/** Mirrors backend/internal/llm.ModelInfo. */
+export interface ModelInfo {
+  id: string;
+  label: string;
+}
+
+/** Mirrors /api/config/models. A failure is not an HTTP error: `models` is empty and `error`
+ * holds a German reason; the model field stays free text (docs/adr/0031). */
+export interface ModelListResponse {
+  models: ModelInfo[];
+  error: string | null;
+}
+
+/** Body of POST /api/config/models. `api_key`/`base_url` are used for this request only. */
+export interface ModelListRequest {
+  provider: string;
+  api_key?: string;
+  base_url?: string;
 }

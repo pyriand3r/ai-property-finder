@@ -1,5 +1,8 @@
 import { mount } from '@vue/test-utils';
-import { describe, expect, it } from 'vitest';
+import { flushPromises } from '@vue/test-utils';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { listModels } from '@/api/config';
 
 import LlmConfigForm from './LlmConfigForm.vue';
 
@@ -22,7 +25,6 @@ function config(provider: string, base_url: string): AppConfig {
       {
         id: 'claude',
         label: 'Claude (Anthropic)',
-        models: [],
         requires_base_url: false,
         default_base_url: '',
         requires_api_key: true,
@@ -30,7 +32,6 @@ function config(provider: string, base_url: string): AppConfig {
       {
         id: 'lmstudio',
         label: 'LM Studio (lokal)',
-        models: [],
         requires_base_url: true,
         default_base_url: 'http://localhost:1234/v1',
         requires_api_key: false,
@@ -39,7 +40,44 @@ function config(provider: string, base_url: string): AppConfig {
   };
 }
 
+vi.mock('@/api/config', () => ({ listModels: vi.fn() }));
+
 describe('LlmConfigForm', () => {
+  beforeEach(() => {
+    vi.mocked(listModels).mockReset();
+  });
+
+  it('sends the unsaved key with the model list request', async () => {
+    vi.mocked(listModels).mockResolvedValue({ models: [{ id: 'm1', label: 'M1' }], error: null });
+    const wrapper = mount(LlmConfigForm, {
+      props: { config: config('claude', ''), saving: false },
+    });
+    await wrapper.find('input[type="password"]').setValue('sk-new');
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Modelle laden')!
+      .trigger('click');
+    await flushPromises();
+
+    expect(listModels).toHaveBeenCalledWith({ provider: 'claude', api_key: 'sk-new' });
+    expect(wrapper.text()).not.toContain('Liste nicht verfügbar');
+  });
+
+  it('shows the reason on failure but keeps saving possible', async () => {
+    vi.mocked(listModels).mockResolvedValue({ models: [], error: 'Kein API-Key gesetzt' });
+    const wrapper = mount(LlmConfigForm, {
+      props: { config: config('claude', ''), saving: false },
+    });
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Modelle laden')!
+      .trigger('click');
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('Liste nicht verfügbar: Kein API-Key gesetzt');
+    expect(wrapper.find('button[type="submit"]').attributes('disabled')).toBeUndefined();
+  });
+
   it('blocks saving a provider without built-in endpoint until a Base URL is set', () => {
     const wrapper = mount(LlmConfigForm, {
       props: { config: config('lmstudio', ''), saving: false },
